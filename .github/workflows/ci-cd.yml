@@ -1,0 +1,38 @@
+name: Full-stack CI and deployment
+on:
+  push:
+    branches: [main, fullstack]
+  pull_request:
+    branches: [main, fullstack]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: docker build -t skillsprint:test .
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fullstack')
+    runs-on: ubuntu-latest
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+    steps:
+      - name: Trigger backend deploy
+        if: env.RENDER_DEPLOY_HOOK != ''
+        run: curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK" >/dev/null
+      - name: Trigger frontend deploy
+        if: env.NETLIFY_BUILD_HOOK != ''
+        run: curl --fail --silent --show-error -X POST "$NETLIFY_BUILD_HOOK" >/dev/null
+      - name: Report unconfigured deployment
+        if: env.RENDER_DEPLOY_HOOK == '' || env.NETLIFY_BUILD_HOOK == ''
+        run: echo "One or both deploy hook secrets are missing. Configure Render and Netlify before expecting automatic deployments."
